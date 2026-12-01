@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="berry"] {
+  --primary: #8B4A63;
+  --primary-hover: #733A50;
+  --sub: #FFD9E4;
+  --sub-text: #5E283D;
+  --card-bg: #FFF0F4;
+  --page-bg: #FFF8FA;
+  --border-soft: #F5C6D6;
+  --rest-bg: #F3E5EB;
+  --rest-text: #7A4B5E;
+}
+
+[data-theme="sky"] {
+  --primary: #4A7BB7;
+  --primary-hover: #3B6599;
+  --sub: #D9ECFF;
+  --sub-text: #244773;
+  --card-bg: #F0F7FF;
+  --page-bg: #F7FBFF;
+  --border-soft: #BFE0FF;
+  --rest-bg: #E6EEF8;
+  --rest-text: #476282;
+}
+
+[data-theme="matcha"] {
+  --primary: #4E7A5B;
+  --primary-hover: #3D6248;
+  --sub: #DCEFE2;
+  --sub-text: #254630;
+  --card-bg: #F2FAF4;
+  --page-bg: #F9FCF9;
+  --border-soft: #C2E2CC;
+  --rest-bg: #E7F0EA;
+  --rest-text: #4E6B57;
+}
+
+[data-theme="lavender"] {
+  --primary: #6D599A;
+  --primary-hover: #584680;
+  --sub: #E8E0FF;
+  --sub-text: #38285C;
+  --card-bg: #F6F3FF;
+  --page-bg: #FBFAFF;
+  --border-soft: #D5C8FA;
+  --rest-bg: #ECE8F7;
+  --rest-text: #594D78;
+}
+
+:root {
+  --mint-bg: #D9F7E6;
+  --mint-text: #166534;
+  --amber-bg: #FFF7E0;
+  --amber-text: #92400E;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background-color: var(--page-bg);
+  color: #1F2937;
+  margin: 0;
+  transition: background-color 0.25s ease;
+}
