@@ -1,7 +1,7 @@
 {
-  "name": "Pastel 30-Day Routine & Streak Studio",
-  "short_name": "Routine Studio",
-  "description": "Cute pastel 30-day habit tracker, streak dashboard, and routine playbook",
+  "name": "Bloomm — 30-Day Routine & Streak Studio",
+  "short_name": "Bloomm",
+  "description": "Pastel 30-day habit tracker, streak dashboard, buddy collabs, and routine playbook",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFF8FA",
