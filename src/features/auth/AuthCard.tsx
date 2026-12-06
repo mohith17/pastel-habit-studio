@@ -80,7 +80,7 @@ export function AuthCard({ theme, onThemeChange }: AuthCardProps) {
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
             style={{ backgroundColor: 'var(--sub)', color: 'var(--sub-text)' }}
           >
-            <Sparkles className="w-3.5 h-3.5" /> 30-Day Routine Studio
+            <Sparkles className="w-3.5 h-3.5" /> Bloomm
           </span>
 
           <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1 rounded-full border border-gray-100">
