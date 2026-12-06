@@ -1,16 +1,42 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { Calendar, BookOpen, Plus, Download, LogOut, Sparkles, RefreshCw } from 'lucide-react';
-import { supabase } from './lib/supabase';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { RealtimeChannel, Session } from '@supabase/supabase-js';
+import {
+  Calendar,
+  BookOpen,
+  Plus,
+  Download,
+  LogOut,
+  Sparkles,
+  RefreshCw,
+  Trash2,
+  Users,
+  Pencil,
+  HeartHandshake,
+} from 'lucide-react';
+import { supabase, TABLES, isDevDatabase } from './lib/supabase';
 import { STARTER_PRESETS } from './data/presets';
 import type { DailyLogEntry, ThemeKey, TrackerRecord, Weekday } from './types/tracker';
-import { AuthCard } from './components/AuthCard';
-import { TrackerDashboard } from './components/TrackerDashboard';
-import { ChecklistGrid } from './components/ChecklistGrid';
-import { PlaybookView } from './components/PlaybookView';
-import { NewTrackerModal } from './components/NewTrackerModal';
+import { computeTrackerMetrics, isDayComplete } from './utils/metrics';
+import { AuthCard } from './features/auth/AuthCard';
+import { TrackerDashboard } from './features/dashboard/TrackerDashboard';
+import { ChecklistGrid } from './features/tracker/ChecklistGrid';
+import { NewTrackerModal } from './features/tracker/NewTrackerModal';
+import { EditTrackerModal } from './features/tracker/EditTrackerModal';
+import { BuddyCollabModal } from './features/collab/BuddyCollabModal';
+import { PlaybookView } from './features/playbook/PlaybookView';
+import {
+  CelebrationOverlay,
+  type CelebrationState,
+} from './features/celebration/CelebrationOverlay';
 
 const WEEKDAYS: Weekday[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const ITEM_CHEERS = [
+  'Nice! One step closer ✨',
+  'Momentum locked in 🔥',
+  'Smooth progress! Keep going 🌸',
+  'Crushed that habit 💪',
+];
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -21,9 +47,28 @@ export function App() {
   const [theme, setTheme] = useState<ThemeKey>('berry');
   const [trackers, setTrackers] = useState<TrackerRecord[]>([]);
   const [activeTrackerId, setActiveTrackerId] = useState<string>('');
-  const [logs, setLogs] = useState<Record<number, DailyLogEntry>>({});
+  const [allLogs, setAllLogs] = useState<DailyLogEntry[]>([]);
   const [activeTab, setActiveTab] = useState<'tracker' | 'guide'>('tracker');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showCollabModal, setShowCollabModal] = useState(false);
+
+  const [celebration, setCelebration] = useState<CelebrationState | null>(null);
+  const celebTimer = useRef<number | null>(null);
+  const liveChannelRef = useRef<RealtimeChannel | null>(null);
+
+  // Tracks which days (1..30) were already complete so BOTH buddies get the Day Complete popup
+  const completedDaysRef = useRef<Set<number>>(new Set());
+  const logsHydratedRef = useRef<boolean>(false);
+
+  const triggerCelebration = useCallback((next: CelebrationState) => {
+    setCelebration(next);
+    if (celebTimer.current) window.clearTimeout(celebTimer.current);
+    celebTimer.current = window.setTimeout(
+      () => setCelebration(null),
+      next.type === 'day' ? 3450 : 2200
+    );
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -53,12 +98,14 @@ export function App() {
       emoji: p.emoji,
       theme_preset: p.theme_preset,
       start_date: p.start_date,
+      strict_lock: false,
+      is_collab: false,
       habits: p.habits,
       guide: p.guide,
     }));
 
     const { data: inserted, error: insertError } = await supabase
-      .from('trackers')
+      .from(TABLES.trackers)
       .insert(rowsToInsert)
       .select('*');
 
@@ -66,6 +113,8 @@ export function App() {
       setDbError(`Could not create starter trackers: ${insertError.message}`);
       return;
     }
+
+    localStorage.setItem(`seeded_${userId}_${TABLES.trackers}`, 'true');
 
     if (inserted && inserted.length > 0) {
       setTrackers(inserted as TrackerRecord[]);
@@ -80,7 +129,7 @@ export function App() {
     setDbError(null);
 
     const { data, error } = await supabase
-      .from('trackers')
+      .from(TABLES.trackers)
       .select('*')
       .order('created_at', { ascending: true });
 
@@ -90,12 +139,20 @@ export function App() {
       return;
     }
 
-    if (!data || data.length === 0) {
+    const seedFlagKey = `seeded_${session.user.id}_${TABLES.trackers}`;
+    const alreadySeeded = localStorage.getItem(seedFlagKey) === 'true';
+
+    if ((!data || data.length === 0) && !alreadySeeded) {
       await seedStarterTrackers(session.user.id);
     } else {
-      setTrackers(data as TrackerRecord[]);
-      setActiveTrackerId((prev) => prev || data[0].id);
-      setTheme(data[0].theme_preset as ThemeKey);
+      if (data && data.length > 0) {
+        localStorage.setItem(seedFlagKey, 'true');
+      }
+      setTrackers((data as TrackerRecord[]) ?? []);
+      if (data && data.length > 0) {
+        setActiveTrackerId((prev) => prev || data[0].id);
+        setTheme(data[0].theme_preset as ThemeKey);
+      }
     }
     setLoadingTrackers(false);
   }, [session, seedStarterTrackers]);
@@ -109,13 +166,39 @@ export function App() {
     [trackers, activeTrackerId]
   );
 
-  useEffect(() => {
-    if (!activeTracker?.id) return;
+  // Helper to compute which days (1..30) are currently 100% complete
+  const computeCompletedDaySet = useCallback(
+    (tracker: TrackerRecord, logsList: DailyLogEntry[]) => {
+      const doneSet = new Set<number>();
+      const baseDate = new Date(`${tracker.start_date}T00:00:00`);
+      for (let idx = 0; idx < 30; idx++) {
+        const dayNum = idx + 1;
+        const d = new Date(baseDate);
+        d.setDate(baseDate.getDate() + idx);
+        const weekday = WEEKDAYS[d.getDay()];
+        if (isDayComplete(tracker, dayNum, weekday, logsList)) {
+          doneSet.add(dayNum);
+        }
+      }
+      return doneSet;
+    },
+    []
+  );
 
-    const loadLogs = async () => {
+  // Realtime subscription for live checkmarks, tracker updates, and Buddy Cheer pings
+  useEffect(() => {
+    if (!activeTracker?.id || !session?.user) {
+      setAllLogs([]);
+      return;
+    }
+
+    logsHydratedRef.current = false;
+    completedDaysRef.current = new Set();
+
+    const loadLogs = async (isInitial = false) => {
       const { data, error } = await supabase
-        .from('daily_logs')
-        .select('day_number, completed_habits, daily_note')
+        .from(TABLES.dailyLogs)
+        .select('user_id, day_number, completed_habits, daily_note')
         .eq('tracker_id', activeTracker.id);
 
       if (error) {
@@ -123,49 +206,181 @@ export function App() {
         return;
       }
 
-      const map: Record<number, DailyLogEntry> = {};
-      (data ?? []).forEach((row) => {
-        map[row.day_number] = {
-          day_number: row.day_number,
-          completed_habits: (row.completed_habits as string[]) ?? [],
-          daily_note: row.daily_note ?? '',
-        };
-      });
-      setLogs(map);
+      const mapped: DailyLogEntry[] = (data ?? []).map((row) => ({
+        user_id: row.user_id,
+        day_number: row.day_number,
+        completed_habits: (row.completed_habits as string[]) ?? [],
+        daily_note: row.daily_note ?? '',
+      }));
+
+      setAllLogs(mapped);
+
+      if (isInitial) {
+        completedDaysRef.current = computeCompletedDaySet(activeTracker, mapped);
+        logsHydratedRef.current = true;
+      }
     };
 
-    loadLogs();
-  }, [activeTracker?.id]);
+    loadLogs(true);
+
+    const channel = supabase
+      .channel(`live-tracker-${activeTracker.id}`, {
+        config: { broadcast: { self: false } },
+      })
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: TABLES.dailyLogs,
+          filter: `tracker_id=eq.${activeTracker.id}`,
+        },
+        () => {
+          loadLogs(false);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: TABLES.trackers,
+          filter: `id=eq.${activeTracker.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as TrackerRecord;
+          setTrackers((prev) =>
+            prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t))
+          );
+        }
+      )
+      .on('broadcast', { event: 'buddy_cheer' }, (msg) => {
+        const sender = (msg.payload?.sender as string) || 'Your Buddy';
+        triggerCelebration({
+          type: 'cheer',
+          title: `🙌 High-Five from ${sender}!`,
+          subtitle: 'Cheering you on — keep that streak glowing!',
+        });
+      })
+      .subscribe();
+
+    liveChannelRef.current = channel;
+
+    return () => {
+      liveChannelRef.current = null;
+      supabase.removeChannel(channel);
+    };
+  }, [activeTracker?.id, session?.user, computeCompletedDaySet, triggerCelebration]);
+
+  // Trigger Day Complete + High-Five celebration on BOTH screens whenever any day newly hits 100%
+  useEffect(() => {
+    if (!activeTracker || !logsHydratedRef.current) return;
+
+    const latestSet = computeCompletedDaySet(activeTracker, allLogs);
+    const prevSet = completedDaysRef.current;
+
+    let newlyCompletedDay: number | null = null;
+    latestSet.forEach((dayNum) => {
+      if (!prevSet.has(dayNum)) {
+        newlyCompletedDay = dayNum;
+      }
+    });
+
+    completedDaysRef.current = latestSet;
+
+    if (newlyCompletedDay !== null) {
+      triggerCelebration({
+        type: 'day',
+        isCollab: activeTracker.is_collab,
+        title: activeTracker.is_collab
+          ? `🙌 High-Five! Day ${newlyCompletedDay} Complete!`
+          : `Day ${newlyCompletedDay} Complete!`,
+        subtitle: activeTracker.is_collab
+          ? `${activeTracker.owner_name || 'Host'} & ${
+              activeTracker.buddy_name || 'Buddy'
+            } crushed every goal together!`
+          : 'All scheduled habits ticked — your streak just grew!',
+      });
+    }
+  }, [allLogs, activeTracker, computeCompletedDaySet, triggerCelebration]);
+
+  const handleSendBuddyCheer = async () => {
+    if (!activeTracker || !session?.user || !liveChannelRef.current) return;
+    const amOwner = activeTracker.user_id === session.user.id;
+    const myName = amOwner
+      ? activeTracker.owner_name || 'Your Buddy'
+      : activeTracker.buddy_name || 'Your Buddy';
+    const partnerName = amOwner
+      ? activeTracker.buddy_name || 'your buddy'
+      : activeTracker.owner_name || 'your buddy';
+
+    await liveChannelRef.current.send({
+      type: 'broadcast',
+      event: 'buddy_cheer',
+      payload: { sender: myName },
+    });
+
+    triggerCelebration({
+      type: 'cheer',
+      title: `🙌 High-Five sent to ${partnerName}!`,
+      subtitle: 'Live encouragement pinged to their screen',
+    });
+  };
 
   const handleToggleHabit = async (dayNumber: number, habitId: string) => {
     if (!activeTracker || !session?.user) return;
+    const myId = session.user.id;
 
-    const currentEntry = logs[dayNumber] ?? {
+    const existingMine = allLogs.find(
+      (l) => l.day_number === dayNumber && (!l.user_id || l.user_id === myId)
+    ) ?? {
+      user_id: myId,
       day_number: dayNumber,
       completed_habits: [],
       daily_note: '',
     };
 
-    const exists = currentEntry.completed_habits.includes(habitId);
-    const updatedHabits = exists
-      ? currentEntry.completed_habits.filter((id) => id !== habitId)
-      : [...currentEntry.completed_habits, habitId];
+    const wasChecked = existingMine.completed_habits.includes(habitId);
+    const updatedHabits = wasChecked
+      ? existingMine.completed_habits.filter((id) => id !== habitId)
+      : [...existingMine.completed_habits, habitId];
 
-    setLogs((prev) => ({
-      ...prev,
-      [dayNumber]: { ...currentEntry, completed_habits: updatedHabits },
-    }));
+    const nextLogs: DailyLogEntry[] = [
+      ...allLogs.filter((l) => !(l.day_number === dayNumber && (!l.user_id || l.user_id === myId))),
+      { ...existingMine, user_id: myId, completed_habits: updatedHabits },
+    ];
 
-    const { error } = await supabase.from('daily_logs').upsert(
+    setAllLogs(nextLogs);
+
+    // If checking a single item (and the whole day isn't complete yet), show encouraging toast
+    if (!wasChecked) {
+      const baseDate = new Date(`${activeTracker.start_date}T00:00:00`);
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() + (dayNumber - 1));
+      const weekday = WEEKDAYS[d.getDay()];
+
+      if (!isDayComplete(activeTracker, dayNumber, weekday, nextLogs)) {
+        const habitLabel =
+          activeTracker.habits.find((h) => h.id === habitId)?.label ?? 'Habit';
+        const cheer = ITEM_CHEERS[Math.floor(Math.random() * ITEM_CHEERS.length)];
+        triggerCelebration({
+          type: 'item',
+          title: cheer,
+          subtitle: `${habitLabel} checked for Day ${dayNumber}`,
+        });
+      }
+    }
+
+    const { error } = await supabase.from(TABLES.dailyLogs).upsert(
       {
         tracker_id: activeTracker.id,
-        user_id: session.user.id,
+        user_id: myId,
         day_number: dayNumber,
         completed_habits: updatedHabits,
-        daily_note: currentEntry.daily_note,
+        daily_note: existingMine.daily_note,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: 'tracker_id,day_number' }
+      { onConflict: 'tracker_id,user_id,day_number' }
     );
 
     if (error) setDbError(`Save failed: ${error.message}`);
@@ -173,28 +388,32 @@ export function App() {
 
   const handleUpdateNote = async (dayNumber: number, note: string) => {
     if (!activeTracker || !session?.user) return;
+    const myId = session.user.id;
 
-    const currentEntry = logs[dayNumber] ?? {
+    const existingMine = allLogs.find(
+      (l) => l.day_number === dayNumber && (!l.user_id || l.user_id === myId)
+    ) ?? {
+      user_id: myId,
       day_number: dayNumber,
       completed_habits: [],
       daily_note: '',
     };
 
-    setLogs((prev) => ({
-      ...prev,
-      [dayNumber]: { ...currentEntry, daily_note: note },
-    }));
+    setAllLogs((prev) => [
+      ...prev.filter((l) => !(l.day_number === dayNumber && (!l.user_id || l.user_id === myId))),
+      { ...existingMine, user_id: myId, daily_note: note },
+    ]);
 
-    const { error } = await supabase.from('daily_logs').upsert(
+    const { error } = await supabase.from(TABLES.dailyLogs).upsert(
       {
         tracker_id: activeTracker.id,
-        user_id: session.user.id,
+        user_id: myId,
         day_number: dayNumber,
-        completed_habits: currentEntry.completed_habits,
+        completed_habits: existingMine.completed_habits,
         daily_note: note,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: 'tracker_id,day_number' }
+      { onConflict: 'tracker_id,user_id,day_number' }
     );
 
     if (error) setDbError(`Note save failed: ${error.message}`);
@@ -206,7 +425,7 @@ export function App() {
       prev.map((t) => (t.id === activeTracker.id ? { ...t, start_date: newDate } : t))
     );
     const { error } = await supabase
-      .from('trackers')
+      .from(TABLES.trackers)
       .update({ start_date: newDate })
       .eq('id', activeTracker.id);
 
@@ -218,17 +437,18 @@ export function App() {
     setDbError(null);
 
     const { data, error } = await supabase
-      .from('trackers')
+      .from(TABLES.trackers)
       .insert([{ ...newTracker, user_id: session.user.id }])
       .select('*')
       .single();
 
     if (error) {
-      setDbError(`Could not create tracker: ${error.message}`);
+      setDbError(error.message);
       return;
     }
 
     if (data) {
+      localStorage.setItem(`seeded_${session.user.id}_${TABLES.trackers}`, 'true');
       const created = data as TrackerRecord;
       setTrackers((prev) => [...prev, created]);
       setActiveTrackerId(created.id);
@@ -236,9 +456,37 @@ export function App() {
     }
   };
 
+  const handleDeleteActiveTracker = async () => {
+    if (!activeTracker || !session?.user) return;
+    if (activeTracker.user_id !== session.user.id) {
+      setDbError('Only the tracker creator can delete a shared collab tracker.');
+      return;
+    }
+    const ok = window.confirm(
+      `Delete "${activeTracker.title}" and all its 30-day checkmarks?`
+    );
+    if (!ok) return;
+
+    const { error } = await supabase
+      .from(TABLES.trackers)
+      .delete()
+      .eq('id', activeTracker.id);
+
+    if (error) {
+      setDbError(`Delete failed: ${error.message}`);
+      return;
+    }
+
+    const remaining = trackers.filter((t) => t.id !== activeTracker.id);
+    setTrackers(remaining);
+    const next = remaining[0];
+    setActiveTrackerId(next?.id ?? '');
+    if (next) setTheme(next.theme_preset);
+  };
+
   const handleExportJson = () => {
     if (!activeTracker) return;
-    const blob = new Blob([JSON.stringify({ tracker: activeTracker, logs }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ tracker: activeTracker, logs: allLogs }, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -249,67 +497,37 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const metrics = useMemo(() => {
-    if (!activeTracker) {
-      return {
-        currentStreak: 0,
-        bestStreak: 0,
-        daysCompleted: 0,
-        weeklyCounts: [0, 0, 0, 0] as [number, number, number, number],
-        adherencePct: 0,
-      };
+  const metrics = useMemo(
+    () => computeTrackerMetrics(activeTracker, allLogs),
+    [activeTracker, allLogs]
+  );
+
+  // Sync is_finished flag when a tracker reaches 30/30 completed days
+  useEffect(() => {
+    if (!activeTracker || !session?.user) return;
+    const finished = metrics.daysCompleted === 30;
+    if (Boolean(activeTracker.is_finished) !== finished && activeTracker.user_id === session.user.id) {
+      supabase
+        .from(TABLES.trackers)
+        .update({ is_finished: finished })
+        .eq('id', activeTracker.id)
+        .then(() => {
+          setTrackers((prev) =>
+            prev.map((t) => (t.id === activeTracker.id ? { ...t, is_finished: finished } : t))
+          );
+        });
     }
+  }, [activeTracker, metrics.daysCompleted, session?.user]);
 
-    const baseDate = new Date(`${activeTracker.start_date}T00:00:00`);
-    let running = 0;
-    let best = 0;
-    let latestActiveStreak = 0;
-    let completedDays = 0;
-    let totalScheduledTasks = 0;
-    let totalCompletedTasks = 0;
-    const weeks: [number, number, number, number] = [0, 0, 0, 0];
+  const unfinishedCount = useMemo(
+    () => trackers.filter((t) => t.user_id === session?.user?.id && !t.is_finished).length,
+    [trackers, session?.user?.id]
+  );
 
-    for (let idx = 0; idx < 30; idx++) {
-      const dayNum = idx + 1;
-      const d = new Date(baseDate);
-      d.setDate(baseDate.getDate() + idx);
-      const weekday = WEEKDAYS[d.getDay()];
-
-      const activeHabits = activeTracker.habits.filter((h) => h.activeDays.includes(weekday));
-      const checked = logs[dayNum]?.completed_habits ?? [];
-
-      totalScheduledTasks += activeHabits.length;
-      totalCompletedTasks += activeHabits.filter((h) => checked.includes(h.id)).length;
-
-      const dayDone =
-        activeHabits.length > 0 && activeHabits.every((h) => checked.includes(h.id));
-
-      if (dayDone) {
-        completedDays += 1;
-        running += 1;
-        latestActiveStreak = running;
-        if (running > best) best = running;
-
-        if (dayNum <= 7) weeks[0] += 1;
-        else if (dayNum <= 14) weeks[1] += 1;
-        else if (dayNum <= 21) weeks[2] += 1;
-        else weeks[3] += 1;
-      } else {
-        running = 0;
-      }
-    }
-
-    const adherence =
-      totalScheduledTasks > 0 ? (totalCompletedTasks / totalScheduledTasks) * 100 : 0;
-
-    return {
-      currentStreak: latestActiveStreak,
-      bestStreak: best,
-      daysCompleted: completedDays,
-      weeklyCounts: weeks,
-      adherencePct: adherence,
-    };
-  }, [activeTracker, logs]);
+  const collabCount = useMemo(
+    () => trackers.filter((t) => t.is_collab).length,
+    [trackers]
+  );
 
   if (authLoading) {
     return (
@@ -325,6 +543,8 @@ export function App() {
 
   return (
     <div className="min-h-screen pb-14">
+      <CelebrationOverlay event={celebration} />
+
       <header
         className="sticky top-0 z-30 border-b bg-white/90 backdrop-blur-md"
         style={{ borderColor: 'var(--border-soft)' }}
@@ -342,36 +562,91 @@ export function App() {
                 <h1 className="text-base sm:text-lg font-extrabold text-gray-900">
                   {activeTracker?.title ?? '30-Day Routine Studio'}
                 </h1>
-                <span
-                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
-                  style={{ backgroundColor: 'var(--sub)', color: 'var(--sub-text)' }}
-                >
-                  <Sparkles className="w-3 h-3" /> Cloud Synced
-                </span>
+                {isDevDatabase ? (
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900">
+                    DEV DB
+                  </span>
+                ) : (
+                  <span
+                    className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                    style={{ backgroundColor: 'var(--sub)', color: 'var(--sub-text)' }}
+                  >
+                    <Sparkles className="w-3 h-3" /> Cloud Synced
+                  </span>
+                )}
               </div>
               <p className="text-xs text-gray-500">{activeTracker?.subtitle}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={activeTracker?.id ?? ''}
-              onChange={(e) => {
-                const selected = trackers.find((t) => t.id === e.target.value);
-                if (selected) {
-                  setActiveTrackerId(selected.id);
-                  setTheme(selected.theme_preset);
-                }
-              }}
-              className="px-3 py-2 rounded-xl border text-xs font-bold bg-white cursor-pointer"
+            {trackers.length > 0 && (
+              <>
+                <select
+                  value={activeTracker?.id ?? ''}
+                  onChange={(e) => {
+                    const selected = trackers.find((t) => t.id === e.target.value);
+                    if (selected) {
+                      setActiveTrackerId(selected.id);
+                      setTheme(selected.theme_preset);
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl border text-xs font-bold bg-white cursor-pointer"
+                  style={{ borderColor: 'var(--border-soft)', color: 'var(--primary)' }}
+                >
+                  {trackers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.emoji} {t.title} {t.is_collab ? '🤝' : ''}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Solo Tracker Edit Button */}
+                {activeTracker && !activeTracker.is_collab && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEditModal(true)}
+                    title="Edit tracker habits & deadlines"
+                    className="p-2 rounded-xl border bg-white hover:bg-gray-50 text-gray-600 cursor-pointer"
+                    style={{ borderColor: 'var(--border-soft)' }}
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleDeleteActiveTracker}
+                  title="Delete current tracker"
+                  className="p-2 rounded-xl border bg-white hover:bg-red-50 text-gray-500 hover:text-red-600 cursor-pointer"
+                  style={{ borderColor: 'var(--border-soft)' }}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </>
+            )}
+
+            {/* One-Tap Send Cheer Button in Buddy Collab Mode */}
+            {activeTracker?.is_collab && (
+              <button
+                type="button"
+                onClick={handleSendBuddyCheer}
+                title="Send a live High-Five cheer popup to your buddy's screen"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition-transform active:scale-95"
+                style={{ backgroundColor: 'var(--mint-bg)', color: 'var(--mint-text)' }}
+              >
+                <HeartHandshake className="w-3.5 h-3.5" /> Send Cheer 🙌
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowCollabModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold bg-white hover:bg-gray-50 cursor-pointer"
               style={{ borderColor: 'var(--border-soft)', color: 'var(--primary)' }}
             >
-              {trackers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.emoji} {t.title}
-                </option>
-              ))}
-            </select>
+              <Users className="w-3.5 h-3.5" /> Buddy Collab
+            </button>
 
             <select
               value={theme}
@@ -437,18 +712,28 @@ export function App() {
             style={{ borderColor: 'var(--border-soft)' }}
           >
             <div className="text-3xl mb-2">🌸</div>
-            <h2 className="text-base font-extrabold text-gray-900">No trackers loaded yet</h2>
-            <p className="text-xs text-gray-500 mt-1 mb-4">
-              Click below to load your 4 starter 30-day templates or create a custom one.
+            <h2 className="text-base font-extrabold text-gray-900">Your studio is clean and ready</h2>
+            <p className="text-xs text-gray-500 mt-1 mb-5">
+              Create a custom 30-day tracker, join a buddy collab, or load starter templates.
             </p>
-            <button
-              type="button"
-              onClick={() => seedStarterTrackers(session.user.id)}
-              className="px-4 py-2.5 rounded-2xl text-xs font-bold text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--primary)' }}
-            >
-              ✨ Load 4 Starter Trackers
-            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewModal(true)}
+                className="px-4 py-2.5 rounded-2xl text-xs font-bold text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--primary)' }}
+              >
+                + Create Custom Tracker
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCollabModal(true)}
+                className="px-4 py-2.5 rounded-2xl text-xs font-bold cursor-pointer"
+                style={{ backgroundColor: 'var(--sub)', color: 'var(--sub-text)' }}
+              >
+                🤝 Join Buddy Code
+              </button>
+            </div>
           </div>
         )}
 
@@ -460,6 +745,10 @@ export function App() {
               daysCompleted={metrics.daysCompleted}
               weeklyCounts={metrics.weeklyCounts}
               adherencePct={metrics.adherencePct}
+              strictLock={activeTracker.strict_lock}
+              isCollab={activeTracker.is_collab}
+              ownerName={activeTracker.owner_name}
+              buddyName={activeTracker.buddy_name}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -496,6 +785,7 @@ export function App() {
                 <input
                   type="date"
                   value={activeTracker.start_date}
+                  disabled={activeTracker.user_id !== session.user.id}
                   onChange={(e) => handleStartDateChange(e.target.value)}
                   className="px-3 py-1.5 rounded-xl border bg-white font-bold text-gray-700"
                   style={{ borderColor: 'var(--border-soft)' }}
@@ -505,9 +795,9 @@ export function App() {
 
             {activeTab === 'tracker' ? (
               <ChecklistGrid
-                startDate={activeTracker.start_date}
-                habits={activeTracker.habits}
-                logs={logs}
+                tracker={activeTracker}
+                currentUserId={session.user.id}
+                allLogs={allLogs}
                 defaultNotes={
                   STARTER_PRESETS.find((p) => p.title === activeTracker.title)?.defaultNotes
                 }
@@ -523,8 +813,40 @@ export function App() {
 
       {showNewModal && (
         <NewTrackerModal
+          currentUserId={session.user.id}
+          unfinishedCount={unfinishedCount}
+          collabCount={collabCount}
           onClose={() => setShowNewModal(false)}
           onCreate={handleCreateTracker}
+        />
+      )}
+
+      {showEditModal && activeTracker && !activeTracker.is_collab && (
+        <EditTrackerModal
+          tracker={activeTracker}
+          onClose={() => setShowEditModal(false)}
+          onSaved={(updated) => {
+            setTrackers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+            setTheme(updated.theme_preset);
+          }}
+        />
+      )}
+
+      {showCollabModal && (
+        <BuddyCollabModal
+          currentUserId={session.user.id}
+          activeTracker={activeTracker}
+          collabCount={collabCount}
+          onClose={() => setShowCollabModal(false)}
+          onTrackerUpdated={(updated) => {
+            setTrackers((prev) => {
+              const exists = prev.some((t) => t.id === updated.id);
+              return exists
+                ? prev.map((t) => (t.id === updated.id ? updated : t))
+                : [...prev, updated];
+            });
+            setActiveTrackerId(updated.id);
+          }}
         />
       )}
     </div>
