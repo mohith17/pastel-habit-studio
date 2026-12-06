@@ -2,6 +2,22 @@ import type { TrackerRecord, Weekday } from '../types/tracker';
 
 const ALL_DAYS: Weekday[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+export const BUDDY_COLORS = [
+  { name: 'Berry Plum', hex: '#8B4A63', soft: '#FFE4EC' },
+  { name: 'Ocean Sky', hex: '#4A7BB7', soft: '#E0F0FF' },
+  { name: 'Matcha Mint', hex: '#3E7B56', soft: '#DFF5E7' },
+  { name: 'Lavender', hex: '#6D599A', soft: '#EDE7FF' },
+  { name: 'Peach Coral', hex: '#C85A48', soft: '#FFE7E2' },
+  { name: 'Honey Gold', hex: '#A67224', soft: '#FFF3D6' },
+];
+
+export const LIMITS = {
+  MAX_UNFINISHED_TRACKERS: 10,
+  MAX_HABITS_PER_TRACKER: 25,
+  MAX_BUDDIES_PER_COLLAB: 2,
+  MAX_COLLABS_PER_USER: 2,
+} as const;
+
 export const STARTER_PRESETS: Omit<TrackerRecord, 'id' | 'user_id'>[] = [
   {
     title: 'Hair & Scalp Restoration',
@@ -9,6 +25,8 @@ export const STARTER_PRESETS: Omit<TrackerRecord, 'id' | 'user_id'>[] = [
     emoji: '🧴',
     theme_preset: 'berry',
     start_date: new Date().toISOString().split('T')[0],
+    strict_lock: false,
+    is_collab: false,
     habits: [
       { id: 'rosemary', label: 'Rosemary Scalp Serum', emoji: '🌿', activeDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], offLabel: 'SKIP (24h Reset)' },
       { id: 'massage', label: '5-Min Inversion Massage', emoji: '💆', activeDays: ALL_DAYS, offLabel: 'Rest' },
@@ -65,9 +83,11 @@ export const STARTER_PRESETS: Omit<TrackerRecord, 'id' | 'user_id'>[] = [
     emoji: '💧',
     theme_preset: 'sky',
     start_date: new Date().toISOString().split('T')[0],
+    strict_lock: false,
+    is_collab: false,
     habits: [
       { id: 'cleanser', label: 'AM/PM Gentle Hydrating Cleanse', emoji: '🫧', activeDays: ALL_DAYS, offLabel: 'Rest' },
-      { id: 'spf', label: 'SPF 50+ PA++++ (2-Finger Rule)', emoji: '☀️', activeDays: ALL_DAYS, offLabel: 'Rest' },
+      { id: 'spf', label: 'SPF 50+ PA++++ (2-Finger Rule)', emoji: '☀️', activeDays: ALL_DAYS, offLabel: 'Rest', cutoffTime: '11:00' },
       { id: 'actives', label: 'Niacinamide / Barrier Serum', emoji: '✨', activeDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], offLabel: 'SKIP (Sunday Peel)' },
       { id: 'peel', label: 'Sunday AHA/BHA + Clay Reset', emoji: '🧖', activeDays: ['Sun'], offLabel: 'Rest / Weekly' },
       { id: 'lip', label: 'Overnight Peptide Lip Mask', emoji: '💋', activeDays: ALL_DAYS, offLabel: 'Rest' },
@@ -110,109 +130,6 @@ export const STARTER_PRESETS: Omit<TrackerRecord, 'id' | 'user_id'>[] = [
         'Skip active serums on Sunday night so the weekly peel works without over-exfoliating.',
         'Apply moisturizer within 60 seconds of washing while skin is still slightly damp.',
         'Never lick dry lips — apply ceramide balm before brushing teeth to protect from mint toothpaste.',
-      ],
-    },
-  },
-  {
-    title: '30-Day Coding & AI Sprint',
-    subtitle: 'Deep work blocks, DSA mastery & shipping production code',
-    emoji: '💻',
-    theme_preset: 'lavender',
-    start_date: new Date().toISOString().split('T')[0],
-    habits: [
-      { id: 'dsa', label: '2 LeetCode Problems (Python/Java)', emoji: '🧠', activeDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], offLabel: 'SKIP (System Review)' },
-      { id: 'build', label: '90-Min Deep Project Build', emoji: '🚀', activeDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], offLabel: 'Rest / Weekend' },
-      { id: 'git', label: 'Clean Git Commit + Notes', emoji: '📦', activeDays: ALL_DAYS, offLabel: 'Rest' },
-      { id: 'arch', label: 'Sunday Architecture & Mock Review', emoji: '📐', activeDays: ['Sun'], offLabel: 'Rest / Weekly' },
-    ],
-    defaultNotes: {
-      1: '🎯 Set sprint goal & repository milestone',
-      7: '🔥 14 DSA problems solved + clean commit streak',
-      14: '📸 Day 14 Midway Demo Build',
-      21: '💎 System design patterns locked in',
-      30: '👑 Day 30 Live Deployment & Retrospective',
-    },
-    guide: {
-      kit: [
-        { name: '90-Minute Phone-Free Timer', actives: 'Single-task Pomodoro block', dosage: '1 uninterrupted session before noon', warning: 'Close social tabs & Discord before starting', synergy: 'Produces 3x faster feature delivery' },
-        { name: 'Pattern-Based DSA Sheet', actives: 'Sliding Window, DP, Graphs, Trees', dosage: '2 problems/day + 10-min complexity writeup', warning: 'Cap stuck time at 25 mins before studying optimal pattern', synergy: 'Builds instant interview recall' },
-      ],
-      cadence: [
-        { day: 'Mon', morning: '2 DSA Problems (Arrays/Maps)', daytime: '90m Core Feature Build', evening: 'Git push + log learnings' },
-        { day: 'Tue', morning: '2 DSA Problems (Two Pointers)', daytime: '90m API / DB Integration', evening: 'Git push + log learnings' },
-        { day: 'Wed', morning: '2 DSA Problems (Trees/BFS)', daytime: '90m Testing & Edge Cases', evening: 'Git push + log learnings' },
-        { day: 'Thu', morning: '2 DSA Problems (Dynamic Prog)', daytime: '90m Performance Refactor', evening: 'Git push + log learnings' },
-        { day: 'Fri', morning: '2 DSA Problems (Graphs)', daytime: '90m UI Polish & Docs', evening: 'Git push + weekly demo clip' },
-        { day: 'Sat', morning: 'Timed Contest / Hard Problem', daytime: 'Open-source / AI paper read', evening: 'Light cleanup commit' },
-        { day: 'Sun', morning: 'Rest brain (no new DSA)', daytime: 'Architecture diagram review', evening: 'Plan next week sprint board' },
-      ],
-      deepResetTitle: 'Sunday Architecture & Backlog Reset',
-      deepResetSteps: [
-        'Review all 12 DSA problems from the week and re-solve the hardest one from scratch in 15 minutes.',
-        'Audit GitHub commit history and clean up any leftover TODOs or dead branches.',
-        'Write down the exact #1 coding deliverable for Monday 9:00 AM.',
-      ],
-      timeline: [
-        { phase: 'Week 1', milestone: 'Momentum & Zero-Skip Streak', focus: 'Daily morning DSA + clean Git habits.' },
-        { phase: 'Week 2', milestone: 'Core MVP Shipped', focus: 'End-to-end working feature deployed.' },
-        { phase: 'Week 3', milestone: 'Speed & Edge-Case Mastery', focus: 'Solving medium/hard problems under 25 mins.' },
-        { phase: 'Week 4', milestone: 'Portfolio-Ready Launch', focus: 'Polished README, live URL, and 60 problems completed.' },
-      ],
-      goldenRules: [
-        'Write code before checking messages or feeds every morning.',
-        'Never end a coding session without leaving a failing test or clear next step for tomorrow.',
-        'Keep Sunday free of heavy grinding so Monday starts at 100% mental sharpness.',
-      ],
-    },
-  },
-  {
-    title: 'Sculpt, Strength & 10k Steps',
-    subtitle: 'Progressive upper/lower lifts, explosive speed & clean fuel',
-    emoji: '🏋️',
-    theme_preset: 'matcha',
-    start_date: new Date().toISOString().split('T')[0],
-    habits: [
-      { id: 'lift', label: 'Gym Strength / Sprint Session', emoji: '💪', activeDays: ['Mon', 'Tue', 'Thu', 'Fri', 'Sat'], offLabel: 'SKIP (Active Recovery)' },
-      { id: 'steps', label: '10,000 Daily Steps', emoji: '👟', activeDays: ALL_DAYS, offLabel: 'Rest' },
-      { id: 'clean', label: 'Zero Sugar + Home-Cooked Fuel', emoji: '🥗', activeDays: ALL_DAYS, offLabel: 'Rest' },
-      { id: 'mobility', label: 'Sunday Foam Roll & Mobility', emoji: '🧘', activeDays: ['Sun'], offLabel: 'Rest / Weekly' },
-    ],
-    defaultNotes: {
-      1: '📸 Day 1 Morning Physique & Weight Baseline',
-      14: '📸 Day 14 Midway Strength & Waist Check',
-      28: '🔥 Peak progressive overload week',
-      30: '👑 Day 30 Final Transformation Check',
-    },
-    guide: {
-      kit: [
-        { name: 'Progressive Overload Log', actives: 'Lat pulldowns, incline press, rows, squats', dosage: '+1 rep or +1.25 kg every week', warning: 'Stop 1–2 reps shy of form breakdown', synergy: 'Drives lean muscle density' },
-        { name: 'High-Protein Home Fuel', actives: 'Eggs, chicken, fish, curd, almonds, ragi', dosage: '1.8g protein per kg bodyweight daily', warning: 'Zero sugary drinks or deep-fried snacks', synergy: 'Accelerates recovery & fat loss' },
-      ],
-      cadence: [
-        { day: 'Mon', morning: '10-min dynamic mobility', daytime: '10k steps', evening: 'Upper Push + Back Strength' },
-        { day: 'Tue', morning: 'Fast-twitch sprint drills', daytime: '10k steps', evening: 'Lower Body + Core' },
-        { day: 'Wed', morning: 'Light walk + hydration', daytime: '10k steps', evening: 'Active Recovery (No heavy lifting)' },
-        { day: 'Thu', morning: 'Shoulder & thoracic warmup', daytime: '10k steps', evening: 'Back Thickness + Arms' },
-        { day: 'Fri', morning: 'Explosive starts & agility', daytime: '10k steps', evening: 'Full-Body Conditioning' },
-        { day: 'Sat', morning: 'Court cardio / Badminton', daytime: '10k steps', evening: 'High-protein recovery meal' },
-        { day: 'Sun', morning: 'Easy sunlight walk', daytime: 'Meal prep for Mon–Wed', evening: '20-min Foam Roll & Deep Stretch' },
-      ],
-      deepResetTitle: 'Sunday CNS & Mobility Recovery Protocol',
-      deepResetSteps: [
-        'Spend 10 minutes foam rolling thoracic spine, lats, quads, and calves.',
-        'Hold 90-second hip flexor and hamstring stretches on each side.',
-        'Prep high-protein breakfast and lunch boxes for Monday morning.',
-      ],
-      timeline: [
-        { phase: 'Week 1', milestone: 'Water-Weight Drop & Energy', focus: 'Cutting added sugar and hitting 10k steps daily.' },
-        { phase: 'Week 2', milestone: 'Strength Progression', focus: 'Noticeable jumps on compound lifts and court stamina.' },
-        { phase: 'Week 3', milestone: 'Visible Muscle Definition', focus: 'Tighter waist and sharper shoulder/back lines.' },
-        { phase: 'Week 4', milestone: 'Peak Conditioning', focus: '30 days of unbroken nutrition and training discipline.' },
-      ],
-      goldenRules: [
-        'Wednesday and Sunday are protected muscle-repair days — never skip rest.',
-        'Hit 35g+ protein within 60 minutes of finishing your evening session.',
-        'Sleep 7.5+ hours nightly; growth hormone peaks during deep sleep.',
       ],
     },
   },

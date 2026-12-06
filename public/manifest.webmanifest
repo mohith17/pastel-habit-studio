@@ -1,0 +1,17 @@
+{
+  "name": "Pastel 30-Day Routine & Streak Studio",
+  "short_name": "Routine Studio",
+  "description": "Cute pastel 30-day habit tracker, streak dashboard, and routine playbook",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF8FA",
+  "theme_color": "#8B4A63",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

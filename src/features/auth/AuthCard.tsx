@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Sparkles, Mail, Lock, ArrowRight, Heart } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import type { ThemeKey } from '../types/tracker';
+import { supabase } from '../../lib/supabase';
+import type { ThemeKey } from '../../types/tracker';
 
 interface AuthCardProps {
   theme: ThemeKey;

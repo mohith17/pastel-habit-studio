@@ -1,4 +1,4 @@
-import type { TrackerGuide } from '../types/tracker';
+import type { TrackerGuide } from '../../types/tracker';
 
 interface PlaybookViewProps {
   guide: TrackerGuide;

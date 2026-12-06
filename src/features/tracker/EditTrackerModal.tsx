@@ -1,38 +1,26 @@
 import { useState } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
-import type { HabitColumn, ThemeKey, TrackerRecord, Weekday } from '../types/tracker';
+import { X, Plus, Trash2, ShieldCheck, Clock } from 'lucide-react';
+import type { HabitColumn, ThemeKey, TrackerRecord, Weekday } from '../../types/tracker';
+import { LIMITS } from '../../data/presets';
+import { supabase, TABLES } from '../../lib/supabase';
 
-interface NewTrackerModalProps {
+interface EditTrackerModalProps {
+  tracker: TrackerRecord;
   onClose: () => void;
-  onCreate: (tracker: Omit<TrackerRecord, 'id' | 'user_id'>) => Promise<void>;
+  onSaved: (updated: TrackerRecord) => void;
 }
 
 const ALL_WEEKDAYS: Weekday[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [emoji, setEmoji] = useState('🌸');
-  const [themePreset, setThemePreset] = useState<ThemeKey>('berry');
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+export function EditTrackerModal({ tracker, onClose, onSaved }: EditTrackerModalProps) {
+  const [title, setTitle] = useState(tracker.title);
+  const [subtitle, setSubtitle] = useState(tracker.subtitle);
+  const [emoji, setEmoji] = useState(tracker.emoji);
+  const [themePreset, setThemePreset] = useState<ThemeKey>(tracker.theme_preset);
+  const [strictLock, setStrictLock] = useState(Boolean(tracker.strict_lock));
+  const [habits, setHabits] = useState<HabitColumn[]>(tracker.habits);
   const [saving, setSaving] = useState(false);
-
-  const [habits, setHabits] = useState<HabitColumn[]>([
-    {
-      id: 'h1',
-      label: 'Core Daily Habit',
-      emoji: '✨',
-      activeDays: [...ALL_WEEKDAYS],
-      offLabel: 'Rest',
-    },
-    {
-      id: 'h2',
-      label: 'Weekly Sunday Reset',
-      emoji: '🧖',
-      activeDays: ['Sun'],
-      offLabel: 'Rest / Weekly',
-    },
-  ]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const toggleDay = (habitIdx: number, day: Weekday) => {
     setHabits((prev) =>
@@ -48,6 +36,11 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
   };
 
   const addHabit = () => {
+    if (habits.length >= LIMITS.MAX_HABITS_PER_TRACKER) {
+      setErrorMsg(`Maximum ${LIMITS.MAX_HABITS_PER_TRACKER} items allowed per checklist.`);
+      return;
+    }
+    setErrorMsg(null);
     setHabits((prev) => [
       ...prev,
       {
@@ -55,59 +48,48 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
         label: 'New Habit',
         emoji: '⭐',
         activeDays: [...ALL_WEEKDAYS],
-        offLabel: 'SKIP',
+        offLabel: 'Rest',
+        cutoffTime: '',
       },
     ]);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
     setSaving(true);
-    await onCreate({
-      title: title.trim(),
-      subtitle: subtitle.trim() || 'Custom 30-day routine & streak tracker',
-      emoji,
-      theme_preset: themePreset,
-      start_date: startDate,
-      habits,
-      guide: {
-        kit: habits.map((h) => ({
-          name: `${h.emoji} ${h.label}`,
-          actives: `Scheduled on: ${h.activeDays.join(', ')}`,
-          dosage: 'Complete once per scheduled day',
-          warning: `Off-days marked as "${h.offLabel}"`,
-          synergy: 'Builds 30-day consistency',
-        })),
-        cadence: ALL_WEEKDAYS.map((day) => ({
-          day,
-          morning: 'Review active checkboxes',
-          daytime: 'Stay hydrated & consistent',
-          evening:
-            habits
-              .filter((h) => h.activeDays.includes(day))
-              .map((h) => h.label)
-              .join(' + ') || 'Protected Rest Day',
-        })),
-        deepResetTitle: 'Weekly Reset Checklist',
-        deepResetSteps: [
-          'Review completed rows from the past 7 days.',
-          'Prep tools and workspace for Monday morning.',
-        ],
-        timeline: [
-          { phase: 'Week 1', milestone: 'Foundation', focus: 'Zero missed active days.' },
-          { phase: 'Week 2', milestone: 'Momentum', focus: 'Routine feels automatic.' },
-          { phase: 'Week 3', milestone: 'Refinement', focus: 'Visible progress & higher energy.' },
-          { phase: 'Week 4', milestone: '30-Day Mastery', focus: 'Complete final milestone review.' },
-        ],
-        goldenRules: [
-          'Never skip two scheduled days in a row.',
-          'Respect your scheduled Rest / SKIP badges so recovery stays built-in.',
-        ],
-      },
-    });
+    setErrorMsg(null);
+
+    const cleanedHabits = habits.map((h) => ({
+      ...h,
+      cutoffTime: h.cutoffTime || undefined,
+    }));
+
+    const { data, error } = await supabase
+      .from(TABLES.trackers)
+      .update({
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        emoji,
+        theme_preset: themePreset,
+        strict_lock: strictLock,
+        habits: cleanedHabits,
+      })
+      .eq('id', tracker.id)
+      .select('*')
+      .single();
+
     setSaving(false);
-    onClose();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    if (data) {
+      onSaved(data as TrackerRecord);
+      onClose();
+    }
   };
 
   return (
@@ -117,7 +99,7 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
         style={{ borderColor: 'var(--border-soft)' }}
       >
         <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-          <h2 className="text-lg font-extrabold text-gray-900">✨ Create Custom 30-Day Tracker</h2>
+          <h2 className="text-lg font-extrabold text-gray-900">✏️ Edit 30-Day Tracker</h2>
           <button
             type="button"
             onClick={onClose}
@@ -127,7 +109,13 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+        <form onSubmit={handleSave} className="space-y-4 mt-4">
+          {errorMsg && (
+            <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-800">
+              ⚠️ {errorMsg}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-bold text-gray-600 mb-1">Icon</label>
@@ -144,26 +132,15 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
               <input
                 type="text"
                 required
-                placeholder="e.g., 30-Day Badminton Footwork & Core"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border text-sm"
+                className="w-full px-3.5 py-2 rounded-xl border text-sm font-bold"
                 style={{ borderColor: 'var(--border-soft)' }}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-gray-600 mb-1">Start Date</label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border text-xs"
-                style={{ borderColor: 'var(--border-soft)' }}
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-gray-600 mb-1">Pastel Theme</label>
               <select
@@ -182,7 +159,6 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
               <label className="block text-xs font-bold text-gray-600 mb-1">Subtitle</label>
               <input
                 type="text"
-                placeholder="Short goal tagline"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border text-xs"
@@ -191,11 +167,35 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
             </div>
           </div>
 
-          {/* Habit Columns Config */}
+          {/* Strict Deadline Lock Toggle */}
+          <label
+            className="p-3.5 rounded-2xl border flex items-start gap-3 cursor-pointer transition"
+            style={{
+              backgroundColor: strictLock ? '#FFF1F2' : 'var(--card-bg)',
+              borderColor: strictLock ? '#FDA4AF' : 'var(--border-soft)',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={strictLock}
+              onChange={(e) => setStrictLock(e.target.checked)}
+              className="mt-1 accent-rose-600"
+            />
+            <div>
+              <div className="text-xs font-extrabold text-gray-900 flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-rose-600" /> Strict Deadline Lock
+              </div>
+              <p className="text-[11px] text-gray-600 mt-0.5 leading-snug">
+                Auto-marks missed past days & passed daily cutoff times as <b>❌ Missed</b>.
+              </p>
+            </div>
+          </label>
+
+          {/* Habits Editor */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-gray-600">
-                Habits & Weekday Schedule
+                Habits & Weekday Schedule ({habits.length}/{LIMITS.MAX_HABITS_PER_TRACKER})
               </span>
               <button
                 type="button"
@@ -203,7 +203,7 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
                 className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold cursor-pointer"
                 style={{ backgroundColor: 'var(--sub)', color: 'var(--sub-text)' }}
               >
-                <Plus className="w-3.5 h-3.5" /> Add Column
+                <Plus className="w-3.5 h-3.5" /> Add Item
               </button>
             </div>
 
@@ -213,7 +213,7 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
                 className="p-3.5 rounded-2xl border space-y-2.5"
                 style={{ backgroundColor: 'var(--card-bg)', borderColor: 'var(--border-soft)' }}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
                     value={h.emoji}
@@ -232,8 +232,26 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
                         prev.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item))
                       )
                     }
-                    className="flex-1 px-3 py-1.5 rounded-lg border bg-white text-xs font-semibold"
+                    className="flex-1 min-w-[140px] px-3 py-1.5 rounded-lg border bg-white text-xs font-semibold"
                   />
+                  <div
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-white"
+                    title="Optional daily cutoff time"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-gray-400" />
+                    <input
+                      type="time"
+                      value={h.cutoffTime ?? ''}
+                      onChange={(e) =>
+                        setHabits((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, cutoffTime: e.target.value } : item
+                          )
+                        )
+                      }
+                      className="text-[11px] font-semibold text-gray-700 outline-none"
+                    />
+                  </div>
                   <input
                     type="text"
                     value={h.offLabel}
@@ -245,7 +263,7 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
                         )
                       )
                     }
-                    className="w-28 px-2.5 py-1.5 rounded-lg border bg-white text-[11px]"
+                    className="w-24 px-2.5 py-1.5 rounded-lg border bg-white text-[11px]"
                   />
                   {habits.length > 1 && (
                     <button
@@ -295,7 +313,7 @@ export function NewTrackerModal({ onClose, onCreate }: NewTrackerModalProps) {
               className="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-sm cursor-pointer"
               style={{ backgroundColor: 'var(--primary)' }}
             >
-              {saving ? 'Saving to Cloud...' : 'Create & Sync Tracker'}
+              {saving ? 'Saving...' : 'Save Changes'}
             </button>
           </div>
         </form>
