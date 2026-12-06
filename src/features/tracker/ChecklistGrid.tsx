@@ -203,7 +203,7 @@ export function ChecklistGrid({
               const rowBg = row.isComplete
                 ? 'var(--mint-bg)'
                 : idx % 2 === 0
-                  ? '#FFFFFF'
+                  ? 'var(--surface)'
                   : 'var(--card-bg)';
 
               return (
@@ -336,7 +336,7 @@ export function ChecklistGrid({
                               : 'opacity-70 cursor-not-allowed'
                           }`}
                           style={{
-                            backgroundColor: checked ? activeColor : '#FFFFFF',
+                            backgroundColor: checked ? activeColor : 'var(--surface)',
                             borderColor: checked ? activeColor : 'var(--border-soft)',
                             color: '#FFFFFF',
                           }}

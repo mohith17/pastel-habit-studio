@@ -8,6 +8,7 @@
   --sub-text: #5E283D;
   --card-bg: #FFF0F4;
   --page-bg: #FFF8FA;
+  --surface: #FFFFFF;
   --border-soft: #F5C6D6;
   --rest-bg: #F3E5EB;
   --rest-text: #7A4B5E;
@@ -20,6 +21,7 @@
   --sub-text: #244773;
   --card-bg: #F0F7FF;
   --page-bg: #F7FBFF;
+  --surface: #FFFFFF;
   --border-soft: #BFE0FF;
   --rest-bg: #E6EEF8;
   --rest-text: #476282;
@@ -32,6 +34,7 @@
   --sub-text: #254630;
   --card-bg: #F2FAF4;
   --page-bg: #F9FCF9;
+  --surface: #FFFFFF;
   --border-soft: #C2E2CC;
   --rest-bg: #E7F0EA;
   --rest-text: #4E6B57;
@@ -44,9 +47,56 @@
   --sub-text: #38285C;
   --card-bg: #F6F3FF;
   --page-bg: #FBFAFF;
+  --surface: #FFFFFF;
   --border-soft: #D5C8FA;
   --rest-bg: #ECE8F7;
   --rest-text: #594D78;
+}
+
+/* Royal Crimson — Sovereign Ruby & Porcelain Rose */
+[data-theme="crimson"] {
+  --primary: #9B111E;
+  --primary-hover: #7A0C16;
+  --sub: #FCE3E6;
+  --sub-text: #6E0B14;
+  --card-bg: #FFF5F6;
+  --page-bg: #FFF9FA;
+  --surface: #FFFFFF;
+  --border-soft: #F3C1C7;
+  --rest-bg: #F6E6E8;
+  --rest-text: #7D3B43;
+}
+
+/* Imperial Burgundy — Deep Bordeaux Wine & Champagne Silk */
+[data-theme="burgundy"] {
+  --primary: #5E0B22;
+  --primary-hover: #450718;
+  --sub: #F3DCE3;
+  --sub-text: #460819;
+  --card-bg: #FAF0F3;
+  --page-bg: #FDF8FA;
+  --surface: #FFFFFF;
+  --border-soft: #E3B8C5;
+  --rest-bg: #EFE0E5;
+  --rest-text: #6B3646;
+}
+
+/* Velvet Obsidian — Aesthetic Matte Black & Champagne Gold */
+[data-theme="obsidian"] {
+  --primary: #2B2836;
+  --primary-hover: #3A3649;
+  --sub: #2E2A3B;
+  --sub-text: #EAD8B8;
+  --card-bg: #1E1C26;
+  --page-bg: #0F0E13;
+  --surface: #16151C;
+  --border-soft: #353142;
+  --rest-bg: #25232E;
+  --rest-text: #9E98AE;
+  --mint-bg: #153326;
+  --mint-text: #6EE7B7;
+  --amber-bg: #332714;
+  --amber-text: #FCD34D;
 }
 
 :root {
@@ -61,7 +111,44 @@ body {
   background-color: var(--page-bg);
   color: #1F2937;
   margin: 0;
-  transition: background-color 0.25s ease;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Dark-luxury surface & typography adaptation when Velvet Obsidian is active */
+[data-theme="obsidian"] body {
+  color: #F3EFE6;
+}
+
+[data-theme="obsidian"] .bg-white,
+[data-theme="obsidian"] .bg-white\/90,
+[data-theme="obsidian"] .bg-white\/95 {
+  background-color: #16151C !important;
+}
+
+[data-theme="obsidian"] .text-gray-900,
+[data-theme="obsidian"] .text-gray-800 {
+  color: #F5F2EB !important;
+}
+
+[data-theme="obsidian"] .text-gray-700,
+[data-theme="obsidian"] .text-gray-600 {
+  color: #C9C3B8 !important;
+}
+
+[data-theme="obsidian"] .text-gray-500,
+[data-theme="obsidian"] .text-gray-400 {
+  color: #938D82 !important;
+}
+
+[data-theme="obsidian"] .border-gray-100,
+[data-theme="obsidian"] .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #2A2734 !important;
+}
+
+[data-theme="obsidian"] input,
+[data-theme="obsidian"] select {
+  background-color: #1E1C26;
+  color: #F5F2EB;
 }
 
 /* 3 crisp bounces at full opacity, followed by a slow fade-out */

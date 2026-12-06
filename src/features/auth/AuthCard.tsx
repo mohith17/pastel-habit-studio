@@ -10,6 +10,9 @@ interface AuthCardProps {
 
 const THEME_DOTS: { key: ThemeKey; label: string; color: string }[] = [
   { key: 'berry', label: 'Berry', color: '#8B4A63' },
+  { key: 'crimson', label: 'Royal Crimson', color: '#9B111E' },
+  { key: 'burgundy', label: 'Imperial Burgundy', color: '#5E0B22' },
+  { key: 'obsidian', label: 'Velvet Obsidian', color: '#141318' },
   { key: 'sky', label: 'Sky', color: '#4A7BB7' },
   { key: 'matcha', label: 'Matcha', color: '#4E7A5B' },
   { key: 'lavender', label: 'Lavender', color: '#6D599A' },

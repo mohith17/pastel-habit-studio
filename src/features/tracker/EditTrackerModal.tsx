@@ -149,10 +149,13 @@ export function EditTrackerModal({ tracker, onClose, onSaved }: EditTrackerModal
                 className="w-full px-3 py-2 rounded-xl border text-xs font-semibold"
                 style={{ borderColor: 'var(--border-soft)' }}
               >
-                <option value="berry">Berry Plum & Blush</option>
-                <option value="sky">Pastel Sky & Ice Blue</option>
-                <option value="matcha">Matcha Sage & Cream</option>
-                <option value="lavender">Lavender Lilac & Cloud</option>
+                <option value="berry">🌸 Berry Plum</option>
+                <option value="crimson">❤️ Royal Crimson</option>
+                <option value="burgundy">🍷 Imperial Burgundy</option>
+                <option value="obsidian">🖤 Velvet Obsidian</option>
+                <option value="sky">💧 Pastel Sky</option>
+                <option value="matcha">🍵 Matcha Sage</option>
+                <option value="lavender">🪻 Lavender Cloud</option>
               </select>
             </div>
             <div>

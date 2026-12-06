@@ -1,4 +1,4 @@
-export type ThemeKey = 'berry' | 'sky' | 'matcha' | 'lavender';
+export type ThemeKey = 'berry' | 'sky' | 'matcha' | 'lavender' | 'crimson' | 'burgundy' | 'obsidian';;
 
 export type Weekday = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
 

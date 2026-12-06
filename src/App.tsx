@@ -655,6 +655,9 @@ export function App() {
               style={{ borderColor: 'var(--border-soft)' }}
             >
               <option value="berry">🌸 Berry Plum</option>
+              <option value="crimson">❤️ Royal Crimson</option>
+              <option value="burgundy">🍷 Imperial Burgundy</option>
+              <option value="obsidian">🖤 Velvet Obsidian</option>
               <option value="sky">💧 Pastel Sky</option>
               <option value="matcha">🍵 Matcha Sage</option>
               <option value="lavender">🪻 Lavender Cloud</option>

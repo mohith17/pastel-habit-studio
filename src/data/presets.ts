@@ -3,12 +3,13 @@ import type { TrackerRecord, Weekday } from '../types/tracker';
 const ALL_DAYS: Weekday[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const BUDDY_COLORS = [
+  { name: 'Royal Crimson', hex: '#9B111E', soft: '#FCE3E6' },
+  { name: 'Imperial Burgundy', hex: '#5E0B22', soft: '#F3DCE3' },
+  { name: 'Velvet Obsidian', hex: '#1C1B22', soft: '#E5E4EA' },
   { name: 'Berry Plum', hex: '#8B4A63', soft: '#FFE4EC' },
   { name: 'Ocean Sky', hex: '#4A7BB7', soft: '#E0F0FF' },
   { name: 'Matcha Mint', hex: '#3E7B56', soft: '#DFF5E7' },
   { name: 'Lavender', hex: '#6D599A', soft: '#EDE7FF' },
-  { name: 'Peach Coral', hex: '#C85A48', soft: '#FFE7E2' },
-  { name: 'Honey Gold', hex: '#A67224', soft: '#FFF3D6' },
 ];
 
 export const LIMITS = {
